@@ -23,8 +23,8 @@ const CalendarView = ({
 
   // Grid config: 7:00 - 20:00
   const START_HOUR = 7;
-  const HOURS_COUNT = 14;
-  const ROW_HEIGHT = 80; // px per hour row
+  const HOURS_COUNT = 12;
+  const ROW_HEIGHT = 120; // px per hour row
   const hours = Array.from({ length: HOURS_COUNT }, (_, i) => START_HOUR + i);
 
   const getAppointmentsForDay = (day: Date) => {
