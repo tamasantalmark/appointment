@@ -117,3 +117,4 @@ CREATE TRIGGER update_tenants_updated_at
 CREATE TRIGGER update_appointments_updated_at
   BEFORE UPDATE ON public.appointments
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
