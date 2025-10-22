@@ -8,6 +8,7 @@ import TenantSetup from "@/components/TenantSetup";
 import AppointmentsList from "@/components/AppointmentsList";
 import AvailabilityManager from "@/components/AvailabilityManager";
 import ServicesManager from "@/components/ServicesManager";
+import TeamManager from "@/components/TeamManager";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -34,11 +35,31 @@ const Dashboard = () => {
 
   const fetchTenant = async (userId: string) => {
     setLoading(true);
+    
+    const { data: tenantUsers, error: tenantUsersError } = await supabase
+      .from("tenant_users")
+      .select("tenant_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (tenantUsersError) {
+      console.error("Error fetching tenant users:", tenantUsersError);
+      setLoading(false);
+      return;
+    }
+
+    if (!tenantUsers) {
+      setTenant(null);
+      setLoading(false);
+      return;
+    }
+
+    // Fetch the actual tenant data
     const { data, error } = await supabase
       .from("tenants")
       .select("*")
-      .eq("user_id", userId)
-      .maybeSingle();
+      .eq("id", tenantUsers.tenant_id)
+      .single();
 
     if (error) {
       console.error("Error fetching tenant:", error);
@@ -108,8 +129,9 @@ const Dashboard = () => {
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Left Column */}
           <div className="lg:col-span-1 space-y-6">
-            <AvailabilityManager tenantId={tenant.id} />
             <ServicesManager tenantId={tenant.id} />
+            <AvailabilityManager tenantId={tenant.id} />
+            <TeamManager tenantId={tenant.id} />
           </div>
 
           {/* Right Column - Appointments */}

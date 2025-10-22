@@ -10,7 +10,12 @@ import { z } from "zod";
 
 const tenantSchema = z.object({
   businessName: z.string().trim().min(1, "Business name is required").max(100),
-  slug: z.string().trim().min(3, "Slug must be at least 3 characters").max(50).regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens"),
+  slug: z
+    .string()
+    .trim()
+    .min(3, "Slug must be at least 3 characters")
+    .max(50)
+    .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens"),
   description: z.string().trim().max(500).optional(),
   email: z.string().trim().email("Invalid email").optional().or(z.literal("")),
   phone: z.string().trim().max(20).optional(),
@@ -21,13 +26,18 @@ interface TenantSetupProps {
   onTenantCreated: (tenant: any) => void;
 }
 
+type Mode = "choose" | "create" | "invite";
+
 const TenantSetup = ({ userId, onTenantCreated }: TenantSetupProps) => {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState<Mode>("choose");
+
   const [formData, setFormData] = useState({
     businessName: "",
     slug: "",
     description: "",
+    name: "",
     email: "",
     phone: "",
   });
@@ -66,15 +76,34 @@ const TenantSetup = ({ userId, onTenantCreated }: TenantSetupProps) => {
     if (error) {
       toast({
         title: "Error",
-        description: error.message.includes("unique") 
+        description: error.message.includes("unique")
           ? "This slug is already taken. Please choose another one."
           : error.message,
         variant: "destructive",
       });
-    } else {
-      onTenantCreated(data);
+      setLoading(false);
+      return;
     }
 
+const { error: tenantUserError } = await supabase.from("tenant_users").insert({
+  tenant_id: data.id,
+  user_id: userId,
+  name: formData.name,
+  role: "owner",
+});
+
+if (tenantUserError) {
+  console.error("tenant_users insert error:", tenantUserError); // ⬅ fontos!
+  toast({
+    title: "Error",
+    description: tenantUserError.message, // ⬅ mutasd a valós üzenetet
+    variant: "destructive",
+  });
+  setLoading(false);
+  return;
+}
+
+    onTenantCreated(data);
     setLoading(false);
   };
 
@@ -92,84 +121,145 @@ const TenantSetup = ({ userId, onTenantCreated }: TenantSetupProps) => {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-2xl">
         <CardHeader>
-          <CardTitle>Set Up Your Business Profile</CardTitle>
-          <CardDescription>
-            Create your business profile to start accepting appointments
-          </CardDescription>
+          {mode === "choose" && (
+            <>
+              <CardTitle>Válasszon lehetőséget</CardTitle>
+              <CardDescription>
+                Hozzon létre saját üzleti profilt, vagy jelezze, hogy egy meglévő vállalkozáshoz fog csatlakozni.
+              </CardDescription>
+            </>
+          )}
+          {mode === "create" && (
+            <>
+              <CardTitle>Set Up Your Business Profile</CardTitle>
+              <CardDescription>
+                Create your business profile to start accepting appointments
+              </CardDescription>
+            </>
+          )}
+          {mode === "invite" && (
+            <>
+              <CardTitle>Csatlakozás meglévő vállalkozáshoz</CardTitle>
+              <CardDescription>
+                Várjon, amíg az üzlet tulajdonosa meghívja Önt a rendszerbe.
+              </CardDescription>
+            </>
+          )}
         </CardHeader>
+
         <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="businessName">Business Name *</Label>
-              <Input
-                id="businessName"
-                value={formData.businessName}
-                onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
-                onBlur={generateSlug}
-                required
-                placeholder="Acme Consulting"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="slug">
-                Booking Page URL * 
-                <span className="text-muted-foreground text-sm ml-2">
-                  (will be: /book/{formData.slug || "your-slug"})
-                </span>
-              </Label>
-              <Input
-                id="slug"
-                value={formData.slug}
-                onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                required
-                placeholder="acme-consulting"
-                pattern="[a-z0-9-]+"
-              />
-              <p className="text-xs text-muted-foreground">
-                Use lowercase letters, numbers, and hyphens only
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Tell your clients about your business..."
-                rows={3}
-              />
-            </div>
-
+          {mode === "choose" && (
             <div className="grid sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="contact@business.com"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="phone">Phone</Label>
-                <Input
-                  id="phone"
-                  type="tel"
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  placeholder="+1 (555) 000-0000"
-                />
-              </div>
+              <Button className="w-full" onClick={() => setMode("create")}>
+                Business létrehozása
+              </Button>
+              <Button className="w-full" variant="outline" onClick={() => setMode("invite")}>
+                Nem saját businessem van
+              </Button>
             </div>
+          )}
 
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Creating..." : "Create Business Profile"}
-            </Button>
-          </form>
+          {mode === "invite" && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Várjon, amíg az üzlet tulajdonosa meghívja Önt.
+              </p>
+              <Button variant="ghost" onClick={() => setMode("choose")}>
+                Vissza a választáshoz
+              </Button>
+            </div>
+          )}
+
+          {mode === "create" && (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="businessName">Business Name *</Label>
+                <Input
+                  id="businessName"
+                  value={formData.businessName}
+                  onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
+                  onBlur={generateSlug}
+                  required
+                  placeholder="Acme Consulting"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="slug">
+                  Booking Page URL *
+                  <span className="text-muted-foreground text-sm ml-2">
+                    (will be: /book/{formData.slug || "your-slug"})
+                  </span>
+                </Label>
+                <Input
+                  id="slug"
+                  value={formData.slug}
+                  onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
+                  required
+                  placeholder="acme-consulting"
+                  pattern="[a-z0-9-]+"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Use lowercase letters, numbers, and hyphens only
+                </p>
+              </div>
+
+            <div className="space-y-2">
+                <Label htmlFor="name">Your Name</Label>
+                <Input
+                  id="name"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="Your Name"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="description">Description</Label>
+                <Textarea
+                  id="description"
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="Tell your clients about your business..."
+                  rows={3}
+                />
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    placeholder="contact@business.com"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="phone">Phone</Label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    placeholder="+1 (555) 000-0000"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading ? "Creating..." : "Create Business Profile"}
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setMode("choose")}>
+                  Mégse
+                </Button>
+              </div>
+            </form>
+          )}
         </CardContent>
       </Card>
     </div>
